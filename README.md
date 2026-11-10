@@ -9,7 +9,7 @@ Aplicação web que lê o PDF de um projeto elétrico (exportado de EPLAN ou sim
 | Saídas | endereço (ex.: DQ a.0), terminal, descrição, se é reserva |
 | Segurança | botões de emergência, chaves life line, relés de segurança etc. |
 
-Projeto da disciplina **Projetos de Inovação com IA** (IFSC Chapecó).
+Projeto da disciplina **IA** (IFSC Chapecó).
 
 ## Como rodar (5 passos)
 
@@ -58,7 +58,3 @@ python -m unittest discover -s tests -v
 - Funciona com PDFs que têm texto selecionável (não com desenhos escaneados).
 - O padrão de tabelas de E/S foi validado com projetos Siemens S7-1200; outros CLPs podem exigir ajuste em `backend/extrator.py`.
 - Os PDFs de clientes não são versionados (`.gitignore`): projetos elétricos são propriedade das empresas.
-
-## Equipe
-
-Preencha com os integrantes e o que cada um desenvolveu.
