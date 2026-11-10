@@ -28,6 +28,17 @@ const NUMERICOS = new Set([
 ]);
 
 let dados = null;
+
+// Navegação por abas: Analisar, Resultado, IA e Como funciona.
+function irPara(vista) {
+  document.querySelectorAll("#nav button").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.vista === vista)));
+  document.querySelectorAll(".vista").forEach((s) => { s.hidden = s.id !== `v-${vista}`; });
+  window.scrollTo(0, 0);
+}
+function liberarResultado(sim) {
+  document.querySelector('#nav button[data-vista="resultado"]').disabled = !sim;
+}
 let abaAtiva = "motores";
 
 const $ = (id) => document.getElementById(id);
@@ -65,22 +76,23 @@ function desenharResumo() {
     [dados.motores.length, "motores"],
     [dados.entradas.length, "entradas"],
     [dados.saidas.length, "saídas"],
-    [dados.seguranca.length, "dispositivos de segurança"],
+    [dados.seguranca.length, "equipamentos de segurança"],
   ];
   const info = [p.cliente, p.projeto, p.tag_painel].filter(Boolean).join(" · ");
   const aviso = dados.paginas_ignoradas
-    ? `<div style="flex-basis:100%" class="erro">Para proteger a cota da IA, ${dados.paginas_ignoradas} página(s) ` +
-      "relevante(s) não foram lidas pela IA. Motores ou dispositivos de segurança dessas páginas podem faltar.</div>"
+    ? `<div class="faixa-aviso">Para proteger a cota da IA, ${dados.paginas_ignoradas} página(s) relevante(s) ` +
+      "não foram lidas. Motores ou equipamentos de segurança dessas páginas podem faltar.</div>"
     : "";
-  $("resumo").innerHTML = aviso +
-    `<div style="flex-basis:100%"><strong style="font-size:1.1rem">${escapar(info || dados.arquivo)}</strong></div>` +
-    itens.map(([n, rotulo]) => `<div><strong>${n}</strong><span>${rotulo}</span></div>`).join("");
+  $("resumo").innerHTML = aviso + `<div class="titulo">${escapar(info || dados.arquivo)}</div>` +
+    itens.map(([n, r]) => `<div class="num"><strong>${n}</strong><span>${r}</span></div>`).join("");
 }
 
 function desenharConsumo() {
-  const c = dados.consumo;
-  if (!c) { $("consumo").hidden = true; return; }
-  $("consumo").hidden = false;
+  const c = dados && dados.consumo;
+  if (!c) {
+    $("consumo").innerHTML = '<p class="vazio-ia">Analise um projeto para ver aqui qual IA foi usada, quantos pedidos foram feitos, o tempo e os tokens gastos.</p>';
+    return;
+  }
   const nome = c.provedor === "gemini" ? "Google Gemini" : "Anthropic Claude";
   const n = (v) => Number(v || 0).toLocaleString("pt-BR");
   const itens = [
@@ -89,18 +101,17 @@ function desenharConsumo() {
     [n(c.tokens_entrada), "tokens enviados"],
     [n(c.tokens_saida), "tokens recebidos"],
     [`${String(c.segundos).replace(".", ",")} s`, "tempo total"],
-    [`${c.paginas} em ${c.lotes}`, "páginas lidas / lotes"],
+    [`${c.paginas} em ${c.lotes}`, "páginas / lotes"],
   ];
   const modelos = Object.entries(c.modelos_usados || {})
     .map(([m, q]) => `<code>${escapar(m)}</code> (${q})`).join(", ");
   const troca = c.trocas_de_modelo
-    ? ` O modelo principal ficou indisponível ${c.trocas_de_modelo} vez(es) e o programa usou um modelo de reserva.` : "";
+    ? `O modelo principal ficou indisponível ${c.trocas_de_modelo} vez(es) e o programa usou um de reserva.` : "";
   $("consumo").innerHTML =
-    `<h2>IA usada nesta análise: ${escapar(nome)}</h2>` +
-    `<p>Os números vêm da resposta do próprio provedor, não são estimativas.${troca}</p>` +
-    `<div class="consumo-grade">` +
-    itens.map(([v, r]) => `<div><strong>${v}</strong><span>${r}</span></div>`).join("") +
-    `</div><div class="consumo-modelos">Modelos usados: ${modelos || "nenhum"}</div>`;
+    `<p class="ia-nome">Conectado a <strong>${escapar(nome)}</strong></p>` +
+    `<div class="ia-grade">` + itens.map(([v, r]) => `<div><strong>${v}</strong><span>${r}</span></div>`).join("") + `</div>` +
+    `<div class="ia-modelos">Modelos usados: ${modelos || "nenhum"}` +
+    `<p class="ia-nota">Os números vêm da resposta do próprio provedor, não são estimativas. ${troca}</p></div>`;
 }
 
 function desenharAbas() {
@@ -108,7 +119,7 @@ function desenharAbas() {
   Object.keys(COLUNAS).forEach((chave) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = `${TITULOS[chave]} (${dados[chave].length})`;
+    b.innerHTML = `<i style="background:var(--${chave})"></i>${TITULOS[chave]} <small>${dados[chave].length}</small>`;
     b.className = chave === abaAtiva ? "ativa" : "";
     b.addEventListener("click", () => {
       lerTabelaAtual();
@@ -163,7 +174,7 @@ async function enviarPdf(evento) {
   corpo.append("arquivo", arquivo);
 
   $("btn-analisar").disabled = true;
-  $("resultado").hidden = true;
+  liberarResultado(false);
   mostrarStatus("Lendo o projeto e consultando a IA… isso pode levar alguns segundos.");
   try {
     const resposta = await fetch("/api/projetos", { method: "POST", body: corpo });
@@ -174,7 +185,8 @@ async function enviarPdf(evento) {
     desenharConsumo();
     desenharAbas();
     desenharTabela();
-    $("resultado").hidden = false;
+    liberarResultado(true);
+    irPara("resultado");
     mostrarStatus("");
   } catch (e) {
     mostrarStatus(e.message, true);
@@ -201,9 +213,11 @@ async function baixarExcel() {
   }
 }
 
+document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.vista)));
+desenharConsumo();
 $("arquivo").addEventListener("change", () => {
   const f = $("arquivo").files[0];
-  $("nome-arquivo").textContent = f ? f.name : "Escolher PDF do projeto…";
+  $("nome-arquivo").textContent = f ? f.name : "Escolher PDF do projeto";
 });
 $("form-envio").addEventListener("submit", enviarPdf);
 $("btn-excel").addEventListener("click", baixarExcel);
