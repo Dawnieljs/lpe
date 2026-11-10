@@ -60,3 +60,12 @@ tbody tr:nth-child(even) { background: var(--azul-claro); }
 td[contenteditable]:focus { outline: 2px solid var(--azul); background: #fff; }
 .vazio { color: #5b6b7b; padding: 12px; }
 #btn-excel { margin-top: 8px; }
+
+#consumo h2 { margin: 0 0 4px; font-size: 1.05rem; }
+#consumo p { margin: 0 0 12px; color: #5b6b7b; font-size: .9rem; }
+.consumo-grade { display: flex; gap: 24px; flex-wrap: wrap; }
+.consumo-grade div { min-width: 120px; }
+.consumo-grade strong { display: block; font-size: 1.25rem; color: var(--azul); }
+.consumo-grade span { font-size: .85rem; color: #5b6b7b; }
+.consumo-modelos { margin-top: 12px; font-size: .9rem; }
+.consumo-modelos code { background: var(--azul-claro); padding: 2px 6px; border-radius: 4px; }

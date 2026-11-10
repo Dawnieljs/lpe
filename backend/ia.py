@@ -9,6 +9,7 @@ com uma mensagem clara.
 """
 import json
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import urllib.error
@@ -57,6 +58,32 @@ Regras:
 - Use null quando a informação não aparecer. Nunca invente valores.
 - Se o mesmo dispositivo aparecer várias vezes, liste uma vez.
 - Se não houver motores ou dispositivos de segurança nas páginas, devolva listas vazias."""
+
+
+# Consumo da análise em andamento (pedidos, tokens). É zerado a cada análise e
+# alimentado pelas threads dos lotes; a trava evita somas perdidas.
+_consumo = None
+_trava = threading.Lock()
+
+
+def _novo_consumo(provedor, modelo):
+    return {"provedor": provedor, "modelo_principal": modelo, "pedidos": 0, "falhas": 0,
+            "tokens_entrada": 0, "tokens_saida": 0, "modelos_usados": {},
+            "trocas_de_modelo": 0, "lotes": 0, "paginas": 0, "segundos": 0.0}
+
+
+def _anotar(modelo, entrada=0, saida=0, ok=True):
+    """Registra um pedido feito ao provedor de IA e os tokens que ele informou."""
+    if _consumo is None:
+        return
+    with _trava:
+        _consumo["pedidos"] += 1
+        if not ok:
+            _consumo["falhas"] += 1
+        _consumo["tokens_entrada"] += entrada or 0
+        _consumo["tokens_saida"] += saida or 0
+        usados = _consumo["modelos_usados"]
+        usados[modelo] = usados.get(modelo, 0) + 1
 
 
 class ErroIA(Exception):
@@ -159,7 +186,10 @@ def _chamar_gemini(chave, modelo, conteudo):
     for tentativa in range(len(esperas) + 1):
         try:
             with urllib.request.urlopen(pedido, timeout=TEMPO_LIMITE) as r:
-                return extrair_texto_gemini(json.loads(r.read().decode("utf-8")))
+                resposta = json.loads(r.read().decode("utf-8"))
+            uso = resposta.get("usageMetadata") or {}
+            _anotar(modelo, uso.get("promptTokenCount"), uso.get("candidatesTokenCount"))
+            return extrair_texto_gemini(resposta)
         except urllib.error.HTTPError as e:
             detalhe = e.read().decode("utf-8", errors="replace")[:300]
             if e.code == 429 and "PerDay" in detalhe:
@@ -194,6 +224,8 @@ def _chamar_anthropic(chave, modelo, conteudo):
             messages=[{"role": "user", "content": conteudo}])
     except Exception as e:  # erros de rede, autenticação, limite...
         raise ErroIA(f"Falha ao chamar a IA: {e}") from e
+    uso = getattr(resposta, "usage", None)
+    _anotar(modelo, getattr(uso, "input_tokens", 0), getattr(uso, "output_tokens", 0))
     return "".join(b.text for b in resposta.content if getattr(b, "type", "") == "text")
 
 
@@ -222,11 +254,25 @@ def analisar_paginas(paginas):
                 print(f"[IA] {len(lote)} páginas com {m}: {time.time() - inicio:.1f} s", flush=True)
                 return resultado
             except ErroIndisponivel as e:  # sobrecarregado ou lento: tenta o próximo modelo
+                _anotar(m, ok=False)
                 print(f"[IA] {m} indisponível ({time.time() - inicio:.1f} s): {e}", flush=True)
                 ultimo = e
         raise ultimo
 
+    global _consumo
     lotes = [paginas[i:i + TAMANHO_LOTE] for i in range(0, len(paginas), TAMANHO_LOTE)]
     print(f"[IA] enviando {len(paginas)} páginas em {len(lotes)} lote(s)", flush=True)
-    with ThreadPoolExecutor(max_workers=LOTES_EM_PARALELO) as pool:
-        return juntar_lotes(list(pool.map(chamar_com_reserva, lotes)))
+    inicio = time.time()
+    _consumo = _novo_consumo(provedor, modelo)
+    consumo = _consumo
+    try:
+        with ThreadPoolExecutor(max_workers=LOTES_EM_PARALELO) as pool:
+            final = juntar_lotes(list(pool.map(chamar_com_reserva, lotes)))
+    finally:
+        _consumo = None
+    consumo["lotes"] = len(lotes)
+    consumo["paginas"] = len(paginas)
+    consumo["segundos"] = round(time.time() - inicio, 1)
+    consumo["trocas_de_modelo"] = sum(n for m, n in consumo["modelos_usados"].items() if m != modelo)
+    final["consumo"] = consumo
+    return final

@@ -77,6 +77,32 @@ function desenharResumo() {
     itens.map(([n, rotulo]) => `<div><strong>${n}</strong><span>${rotulo}</span></div>`).join("");
 }
 
+function desenharConsumo() {
+  const c = dados.consumo;
+  if (!c) { $("consumo").hidden = true; return; }
+  $("consumo").hidden = false;
+  const nome = c.provedor === "gemini" ? "Google Gemini" : "Anthropic Claude";
+  const n = (v) => Number(v || 0).toLocaleString("pt-BR");
+  const itens = [
+    [c.pedidos, "pedidos à IA"],
+    [c.falhas, "pedidos que falharam"],
+    [n(c.tokens_entrada), "tokens enviados"],
+    [n(c.tokens_saida), "tokens recebidos"],
+    [`${String(c.segundos).replace(".", ",")} s`, "tempo total"],
+    [`${c.paginas} em ${c.lotes}`, "páginas lidas / lotes"],
+  ];
+  const modelos = Object.entries(c.modelos_usados || {})
+    .map(([m, q]) => `<code>${escapar(m)}</code> (${q})`).join(", ");
+  const troca = c.trocas_de_modelo
+    ? ` O modelo principal ficou indisponível ${c.trocas_de_modelo} vez(es) e o programa usou um modelo de reserva.` : "";
+  $("consumo").innerHTML =
+    `<h2>IA usada nesta análise: ${escapar(nome)}</h2>` +
+    `<p>Os números vêm da resposta do próprio provedor, não são estimativas.${troca}</p>` +
+    `<div class="consumo-grade">` +
+    itens.map(([v, r]) => `<div><strong>${v}</strong><span>${r}</span></div>`).join("") +
+    `</div><div class="consumo-modelos">Modelos usados: ${modelos || "nenhum"}</div>`;
+}
+
 function desenharAbas() {
   $("abas").innerHTML = "";
   Object.keys(COLUNAS).forEach((chave) => {
@@ -145,6 +171,7 @@ async function enviarPdf(evento) {
     dados = json;
     abaAtiva = "motores";
     desenharResumo();
+    desenharConsumo();
     desenharAbas();
     desenharTabela();
     $("resultado").hidden = false;

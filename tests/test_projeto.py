@@ -143,6 +143,35 @@ class TestIA(unittest.TestCase):
         # 35 páginas em lotes de 15 = 3 lotes; cada lote devolve a tag da sua primeira página
         self.assertEqual([m["tag"] for m in r["motores"]], ["-M1", "-M16", "-M31"])
 
+    def test_consumo_vem_do_usage_metadata(self):
+        import os
+        from unittest import mock
+
+        class Resp:
+            def __init__(self, corpo): self.corpo = corpo
+            def read(self): return self.corpo
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        corpo = json.dumps({
+            "candidates": [{"content": {"parts": [{"text": '{"motores": [{"tag": "-M1"}]}'}]}}],
+            "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 300},
+        }).encode()
+        guardado = {k: os.environ.pop(k, None) for k in ("PROVEDOR_IA", "MODELO_IA")}
+        os.environ["GEMINI_API_KEY"] = "x"
+        try:
+            with mock.patch("urllib.request.urlopen", lambda *a, **k: Resp(corpo)):
+                r = ia.analisar_paginas([{"numero": 1, "indice": 1, "texto": "t"}])
+        finally:
+            for k, v in guardado.items():
+                if v:
+                    os.environ[k] = v
+        c = r["consumo"]
+        self.assertEqual((c["pedidos"], c["falhas"]), (1, 0))
+        self.assertEqual((c["tokens_entrada"], c["tokens_saida"]), (1200, 300))
+        self.assertEqual(c["modelos_usados"], {"gemini-3.8-flash": 1})
+        self.assertEqual((c["lotes"], c["paginas"]), (1, 1))
+
     def test_cota_diaria_troca_de_modelo_sem_esperar(self):
         import os
         from unittest import mock

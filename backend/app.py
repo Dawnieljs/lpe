@@ -98,6 +98,7 @@ def criar_projeto():
         "total_paginas": len(lido["paginas"]),
         "paginas_lidas_pela_ia": [p["numero"] for p in paginas_ia],
         "paginas_ignoradas": ignoradas,
+        "consumo": resultado_ia["consumo"],
     }
     (PASTA_DADOS / f"{dados['id']}.json").write_text(
         json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
