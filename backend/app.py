@@ -79,7 +79,9 @@ def criar_projeto():
         except Exception as e:
             return _erro(f"Não consegui ler o PDF: {e}", 422)
 
-    paginas_ia = extrator.paginas_para_ia(lido["paginas"])
+    candidatas = extrator.paginas_para_ia(lido["paginas"])
+    paginas_ia = candidatas[:extrator.MAX_PAGINAS_IA]
+    ignoradas = len(candidatas) - len(paginas_ia)
     try:
         resultado_ia = ia.analisar_paginas(paginas_ia)
     except ia.ErroIA as e:
@@ -95,6 +97,7 @@ def criar_projeto():
         "saidas": lido["saidas"],
         "total_paginas": len(lido["paginas"]),
         "paginas_lidas_pela_ia": [p["numero"] for p in paginas_ia],
+        "paginas_ignoradas": ignoradas,
     }
     (PASTA_DADOS / f"{dados['id']}.json").write_text(
         json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")

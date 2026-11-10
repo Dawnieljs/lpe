@@ -29,7 +29,8 @@ CAMPOS_MOTOR = [
 CAMPOS_SEGURANCA = ["tag", "tipo", "descricao", "fabricante", "modelo", "pagina"]
 CAMPOS_PROJETO = ["cliente", "projeto", "aplicacao", "tag_painel"]
 
-TAMANHO_LOTE = 6  # páginas por chamada, para não estourar o contexto em PDFs grandes
+# Páginas por chamada. Lotes maiores gastam menos pedidos por dia (no plano gratuito o limite diário é pequeno).
+TAMANHO_LOTE = 15
 
 PROMPT_SISTEMA = """Você lê o texto extraído de páginas de um projeto elétrico industrial (PDF de EPLAN ou similar).
 O texto pode estar fora de ordem, então junte as informações pelas tags (-M1, -12INV1, -BE-01...).
@@ -64,6 +65,10 @@ class ErroIA(Exception):
 
 class ErroIndisponivel(ErroIA):
     """O provedor está sobrecarregado (503) ou no limite (429): vale tentar outro modelo."""
+
+
+class ErroCotaDiaria(ErroIndisponivel):
+    """A cota diária deste modelo acabou: esperar não adianta, só trocar de modelo."""
 
 
 def extrair_json(texto):
@@ -157,6 +162,10 @@ def _chamar_gemini(chave, modelo, conteudo):
                 return extrair_texto_gemini(json.loads(r.read().decode("utf-8")))
         except urllib.error.HTTPError as e:
             detalhe = e.read().decode("utf-8", errors="replace")[:300]
+            if e.code == 429 and "PerDay" in detalhe:
+                raise ErroCotaDiaria(
+                    "A cota diária gratuita deste modelo do Gemini acabou. "
+                    "Ela renova à meia-noite (horário do Pacífico). Veja o uso em aistudio.google.com.") from e
             if e.code in (429, 503):
                 if tentativa < len(esperas):
                     time.sleep(esperas[tentativa])

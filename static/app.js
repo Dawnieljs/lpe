@@ -68,7 +68,11 @@ function desenharResumo() {
     [dados.seguranca.length, "dispositivos de segurança"],
   ];
   const info = [p.cliente, p.projeto, p.tag_painel].filter(Boolean).join(" · ");
-  $("resumo").innerHTML =
+  const aviso = dados.paginas_ignoradas
+    ? `<div style="flex-basis:100%" class="erro">Para proteger a cota da IA, ${dados.paginas_ignoradas} página(s) ` +
+      "relevante(s) não foram lidas pela IA. Motores ou dispositivos de segurança dessas páginas podem faltar.</div>"
+    : "";
+  $("resumo").innerHTML = aviso +
     `<div style="flex-basis:100%"><strong style="font-size:1.1rem">${escapar(info || dados.arquivo)}</strong></div>` +
     itens.map(([n, rotulo]) => `<div><strong>${n}</strong><span>${rotulo}</span></div>`).join("");
 }

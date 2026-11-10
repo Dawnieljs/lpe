@@ -109,11 +109,19 @@ def extrair_projeto(caminho_pdf):
     return {"paginas": paginas, "entradas": entradas, "saidas": saidas}
 
 
-def paginas_para_ia(paginas):
-    """Escolhe as páginas que a IA deve ler: a capa e as que citam motores/segurança."""
+MAX_PAGINAS_IA = 40  # teto de páginas enviadas à IA por projeto, para proteger a cota
+
+
+def paginas_para_ia(paginas, limite=None):
+    """Escolhe as páginas que a IA deve ler: a capa e as que citam motores/segurança.
+
+    Com `limite`, devolve no máximo essa quantidade (a capa sempre entra).
+    """
     escolhidas = []
     for p in paginas:
         baixo = p["texto"].lower()
         if p["indice"] == 1 or (not p["tem_io"] and any(k in baixo for k in PALAVRAS_IA)):
             escolhidas.append(p)
+    if limite is not None:
+        escolhidas = escolhidas[:limite]
     return escolhidas

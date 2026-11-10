@@ -130,7 +130,7 @@ class TestIA(unittest.TestCase):
             tag = "-M" + conteudo.split("PÁGINA ")[1].split(" ")[0]
             return '{"motores": [{"tag": "%s"}]}' % tag
 
-        paginas = [{"numero": n, "indice": n, "texto": "t"} for n in range(1, 15)]
+        paginas = [{"numero": n, "indice": n, "texto": "t"} for n in range(1, 36)]
         os.environ["GEMINI_API_KEY"] = "x"
         guardado = {k: os.environ.pop(k, None) for k in ("PROVEDOR_IA", "MODELO_IA")}
         try:
@@ -140,8 +140,36 @@ class TestIA(unittest.TestCase):
             for k, v in guardado.items():
                 if v:
                     os.environ[k] = v
-        # 14 páginas em lotes de 6 = 3 lotes; cada lote devolve a tag da sua primeira página
-        self.assertEqual([m["tag"] for m in r["motores"]], ["-M1", "-M7", "-M13"])
+        # 35 páginas em lotes de 15 = 3 lotes; cada lote devolve a tag da sua primeira página
+        self.assertEqual([m["tag"] for m in r["motores"]], ["-M1", "-M16", "-M31"])
+
+    def test_cota_diaria_troca_de_modelo_sem_esperar(self):
+        import os
+        from unittest import mock
+        usados = []
+
+        def falso(chave, modelo, conteudo):
+            usados.append(modelo)
+            if len(usados) == 1:
+                raise ia.ErroCotaDiaria("PerDay")
+            return '{"motores": [{"tag": "-M1"}]}'
+
+        guardado = {k: os.environ.pop(k, None) for k in ("PROVEDOR_IA", "MODELO_IA")}
+        os.environ["GEMINI_API_KEY"] = "x"
+        try:
+            with mock.patch.object(ia, "_chamar_gemini", falso):
+                r = ia.analisar_paginas([{"numero": 1, "indice": 1, "texto": "t"}])
+        finally:
+            for k, v in guardado.items():
+                if v:
+                    os.environ[k] = v
+        self.assertEqual(usados[0], "gemini-3.8-flash")
+        self.assertEqual(r["motores"][0]["tag"], "-M1")
+
+    def test_limite_de_paginas_para_a_ia(self):
+        paginas = [{"indice": i, "numero": i, "tem_io": False, "texto": "motor 5 kW"} for i in range(1, 101)]
+        self.assertEqual(len(extrator.paginas_para_ia(paginas)), 100)
+        self.assertEqual(len(extrator.paginas_para_ia(paginas, limite=extrator.MAX_PAGINAS_IA)), 40)
 
 
 DADOS = {
