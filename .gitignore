@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+data/*
+!data/.gitkeep
+# Projetos elétricos são de propriedade das empresas: não versionar PDFs de clientes
+*.pdf
